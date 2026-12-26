@@ -116,27 +116,25 @@ impl TernaryToChord {
     }
 
     /// Map a ternary vector to a voiced chord (bass note, voicing) given previous voice state.
-    pub fn map_to_voice(&self, vec: &TernaryVector, prev_voice: Option<&Voice>) -> Option<(Chord, Voice)> {
+    pub fn map_to_voice(
+        &self,
+        vec: &TernaryVector,
+        prev_voice: Option<&Voice>,
+    ) -> Option<(Chord, Voice)> {
         let candidates = self.chord_candidates(vec);
         if candidates.is_empty() {
             return None;
         }
 
-        let bass_center = match prev_voice {
-            Some(v) => v.bass,
-            None => 48, // Default bass center C3
-        };
+        let prev = prev_voice
+            .cloned()
+            .unwrap_or_else(|| Voice::new(72, 64, 55, 48));
 
         let chord = candidates.into_iter().next()?;
-        let notes = chord.voice_around(bass_center);
-
-        // Clamp to voice ranges
-        let voice = Voice::new(
-            notes[3].clamp(crate::voice::SOPRANO_RANGE.0, crate::voice::SOPRANO_RANGE.1),
-            notes[2].clamp(crate::voice::ALTO_RANGE.0, crate::voice::ALTO_RANGE.1),
-            notes[1].clamp(crate::voice::TENOR_RANGE.0, crate::voice::TENOR_RANGE.1),
-            notes[0].clamp(crate::voice::BASS_RANGE.0, crate::voice::BASS_RANGE.1),
-        );
+        let voice = chord
+            .voicings()
+            .into_iter()
+            .min_by_key(|v| v.distance_to(&prev))?;
 
         Some((chord, voice))
     }

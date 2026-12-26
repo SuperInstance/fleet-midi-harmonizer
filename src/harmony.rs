@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+use crate::voice::{Voice, ALTO_RANGE, BASS_RANGE, SOPRANO_RANGE, TENOR_RANGE};
+
 /// Musical mode (major or minor).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mode {
@@ -38,10 +40,12 @@ impl ChordQuality {
 
     /// Does this quality contain a tritone (interval of 6 semitones from some chord tone)?
     pub fn has_tritone(&self) -> bool {
-        self.intervals().iter().any(|&i| i == 6 || i == 10)
+        let tones = self.intervals();
+        tones
+            .iter()
+            .any(|&a| tones.iter().any(|&b| (b + 12 - a) % 12 == 6))
     }
 
-    /// Is this a dissonant chord (dominant 7, half-dim, diminished)?
     pub fn is_dissonant(&self) -> bool {
         matches!(
             self,
@@ -110,78 +114,105 @@ impl Chord {
 
     /// MIDI pitch classes in this chord (0–11), accounting for inversion.
     pub fn pitch_classes(&self) -> Vec<u8> {
-        let mut pcs: Vec<u8> = self.quality.intervals()
-            .iter()
-            .map(|&i| (self.root + i) % 12)
-            .collect();
+        let mut pcs = self.tones();
         if let Some(bp) = self.bass_pc {
-            // Ensure bass is lowest
-            pcs.insert(0, bp);
+            pcs.insert(0, bp % 12);
         }
         pcs
     }
 
-    /// Construct concrete MIDI notes in a four-part voicing around the given center.
-    pub fn voice_around(&self, center: u8) -> [u8; 4] {
-        let intervals = self.quality.intervals();
-        let _n_notes = intervals.len().max(4);
-        // Build a 4-note voicing by duplicating/root-position as needed
-        let mut notes = Vec::new();
-        for i in 0..4 {
-            let interval = intervals[i % intervals.len()];
-            let octave_shift = (i / intervals.len()) as u8 * 12;
-            let candidate = self.root + interval + octave_shift;
-            notes.push(candidate);
-        }
-        // Shift to center around `center` (bass)
-        let bass_midi = notes[0];
-        if bass_midi < center {
-            let shift = ((center - bass_midi) / 12) * 12;
-            for n in notes.iter_mut() {
-                *n += shift;
-            }
-        } else if bass_midi > center + 12 {
-            let shift = ((bass_midi - center) / 12) * 12;
-            for n in notes.iter_mut() {
-                *n -= shift;
-            }
-        }
-        [notes[0], notes[1], notes[2], notes[3]]
+    /// Pitch classes of the chord itself, root first.
+    fn tones(&self) -> Vec<u8> {
+        self.quality
+            .intervals()
+            .iter()
+            .map(|&i| (self.root % 12 + i) % 12)
+            .collect()
     }
 
-    /// Roman numeral analysis: degree of root in the given key.
-    pub fn roman_numeral(&self, _key_root: u8, mode: Mode) -> String {
-        let scale: Vec<u8> = match mode {
-            Mode::Major => vec![0, 2, 4, 5, 7, 9, 11],
-            Mode::Minor => vec![0, 2, 3, 5, 7, 8, 10],
+    /// Every four-part voicing of this chord: each voice in its range, no
+    /// crossing, upper neighbours at most an octave apart, every chord tone
+    /// present, and the root (or `bass_pc`) in the bass.
+    pub fn voicings(&self) -> Vec<Voice> {
+        let tones = self.tones();
+        let bass_pc = self.bass_pc.unwrap_or(self.root) % 12;
+        let in_chord = |range: (u8, u8)| {
+            (range.0..=range.1)
+                .filter(|n| tones.contains(&(n % 12)))
+                .collect::<Vec<u8>>()
         };
-        let degree = scale.iter().position(|&pc| pc == self.root % 12);
-        let num = match degree {
-            Some(0) => "I",
-            Some(1) => "II",
-            Some(2) => "III",
-            Some(3) => "IV",
-            Some(4) => "V",
-            Some(5) => "VI",
-            Some(6) => "VII",
-            _ => return format!("N/C({})", self.root),
+        let (tenors, altos, sopranos) = (
+            in_chord(TENOR_RANGE),
+            in_chord(ALTO_RANGE),
+            in_chord(SOPRANO_RANGE),
+        );
+        let mut out = Vec::new();
+        for b in (BASS_RANGE.0..=BASS_RANGE.1).filter(|n| n % 12 == bass_pc) {
+            for &t in tenors.iter().filter(|&&t| t >= b) {
+                for &a in altos.iter().filter(|&&a| a >= t && a - t <= 12) {
+                    for &s in sopranos.iter().filter(|&&s| s >= a && s - a <= 12) {
+                        let sung = [b % 12, t % 12, a % 12, s % 12];
+                        if tones.iter().all(|pc| sung.contains(pc)) {
+                            out.push(Voice::new(s, a, t, b));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Four stacked chord tones with the lowest placed near `center`. This
+    /// ignores the SATB ranges; use [`Chord::voicings`] for those.
+    pub fn voice_around(&self, center: u8) -> [u8; 4] {
+        let intervals = self.quality.intervals();
+        let center = i32::from(center.min(96));
+        let mut bass = i32::from(self.root % 12);
+        while bass + 11 < center {
+            bass += 12;
+        }
+        std::array::from_fn(|i| {
+            let octave = 12 * (i / intervals.len()) as i32;
+            (bass + i32::from(intervals[i % intervals.len()]) + octave).min(127) as u8
+        })
+    }
+
+    /// Roman numeral relative to the key: upper case for major and augmented,
+    /// lower case for minor and diminished. `N/C(pc)` for a chromatic root.
+    pub fn roman_numeral(&self, key_root: u8, mode: Mode) -> String {
+        let scale: [u8; 7] = match mode {
+            Mode::Major => [0, 2, 4, 5, 7, 9, 11],
+            Mode::Minor => [0, 2, 3, 5, 7, 8, 10],
         };
-        let quality_str = if self.quality == ChordQuality::Minor
-            || self.quality == ChordQuality::Minor7
-        {
+        let offset = (self.root % 12 + 12 - key_root % 12) % 12;
+        let Some(degree) = scale.iter().position(|&pc| pc == offset) else {
+            return format!("N/C({})", self.root % 12);
+        };
+        let num = ["I", "II", "III", "IV", "V", "VI", "VII"][degree];
+        let (lower, suffix) = match self.quality {
+            ChordQuality::Major => (false, ""),
+            ChordQuality::Minor => (true, ""),
+            ChordQuality::Diminished => (true, "°"),
+            ChordQuality::Augmented => (false, "+"),
+            ChordQuality::Dominant7 => (false, "7"),
+            ChordQuality::Major7 => (false, "maj7"),
+            ChordQuality::Minor7 => (true, "7"),
+            ChordQuality::HalfDim7 => (true, "ø7"),
+        };
+        let num = if lower {
             num.to_lowercase()
         } else {
             num.to_string()
         };
-        format!("{}{}", quality_str, self.quality)
+        format!("{num}{suffix}")
     }
 }
 
 impl fmt::Display for Chord {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let root_name = NOTE_NAMES[self.root as usize];
+        let root_name = NOTE_NAMES[usize::from(self.root % 12)];
         if let Some(bp) = self.bass_pc {
-            let bass_name = NOTE_NAMES[bp as usize];
+            let bass_name = NOTE_NAMES[usize::from(bp % 12)];
             write!(f, "{}{}/{}", root_name, self.quality, bass_name)
         } else {
             write!(f, "{}{}", root_name, self.quality)
@@ -218,7 +249,7 @@ impl HarmonicContext {
             Mode::Major => vec![0, 2, 4, 5, 7, 9, 11],
             Mode::Minor => vec![0, 2, 3, 5, 7, 8, 10],
         };
-        raw.iter().map(|&d| (self.key_root + d) % 12).collect()
+        raw.iter().map(|&d| (self.key_root % 12 + d) % 12).collect()
     }
 
     /// Diatonic triads in the current key (7 chords).
@@ -253,9 +284,9 @@ impl HarmonicContext {
 
     /// Is the given chord diatonic to this key?
     pub fn is_diatonic(&self, chord: &Chord) -> bool {
-        self.diatonic_triads().iter().any(|c| {
-            c.root == chord.root && c.quality == chord.quality
-        })
+        self.diatonic_triads()
+            .iter()
+            .any(|c| c.root == chord.root && c.quality == chord.quality)
     }
 
     /// Tension cost: dissonant chords in a low-tension context cost more.

@@ -99,6 +99,7 @@ impl CostFunction {
                 );
                 (i, cost)
             })
+            .filter(|(_, cost)| cost.is_finite())
             .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
     }
 }
@@ -191,8 +192,16 @@ mod tests {
         let rules = default_rules();
         let prev = Voice::new(72, 64, 55, 48);
         let candidates = vec![
-            (Chord::new(0, ChordQuality::Major), Voice::new(72, 64, 55, 48), 0.9),
-            (Chord::new(7, ChordQuality::Major), Voice::new(79, 67, 55, 43), 0.5),
+            (
+                Chord::new(0, ChordQuality::Major),
+                Voice::new(72, 64, 55, 48),
+                0.9,
+            ),
+            (
+                Chord::new(7, ChordQuality::Major),
+                Voice::new(79, 67, 55, 43),
+                0.5,
+            ),
         ];
         let best = cf.pick_best(&candidates, &prev, &ctx, &vec![-1], &rules);
         assert!(best.is_some());

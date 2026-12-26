@@ -88,17 +88,11 @@ impl ChordProgression {
 
         let prev_voice = self.last_voice();
         let mut voiced_candidates: Vec<(Chord, Voice, f64)> = Vec::new();
-
         for chord in &candidates {
-            let notes = chord.voice_around(prev_voice.bass);
-            let voice = Voice::new(
-                notes[3].clamp(crate::voice::SOPRANO_RANGE.0, crate::voice::SOPRANO_RANGE.1),
-                notes[2].clamp(crate::voice::ALTO_RANGE.0, crate::voice::ALTO_RANGE.1),
-                notes[1].clamp(crate::voice::TENOR_RANGE.0, crate::voice::TENOR_RANGE.1),
-                notes[0].clamp(crate::voice::BASS_RANGE.0, crate::voice::BASS_RANGE.1),
-            );
             let alignment = t2c.alignment_score(chord, &ternary_vec);
-            voiced_candidates.push((chord.clone(), voice, alignment));
+            for voice in chord.voicings() {
+                voiced_candidates.push((chord.clone(), voice, alignment));
+            }
         }
 
         let best = self.cost_function.pick_best(
@@ -125,15 +119,16 @@ impl ChordProgression {
     }
 
     /// Generate a full progression from a sequence of ternary vectors.
-    pub fn generate(context: HarmonicContext, vectors: &[TernaryVector]) -> Self {
+    /// Build a progression from the vectors. If one is rejected (empty, not
+    /// ternary, or no finite cost), returns `Err` with its index.
+    pub fn generate(context: HarmonicContext, vectors: &[TernaryVector]) -> Result<Self, usize> {
         let mut prog = Self::new(context);
-        for vec in vectors {
-            prog.add_step(vec.clone());
+        for (i, vec) in vectors.iter().enumerate() {
+            prog.add_step(vec.clone()).ok_or(i)?;
         }
-        prog
+        Ok(prog)
     }
 
-    /// Get just the chord sequence.
     pub fn chords(&self) -> Vec<&Chord> {
         self.steps.iter().map(|s| &s.chord).collect()
     }
@@ -171,15 +166,20 @@ impl ChordProgression {
     pub fn roman_analysis(&self) -> Vec<String> {
         self.steps
             .iter()
-            .map(|s| s.chord.roman_numeral(self.context.key_root, self.context.mode))
+            .map(|s| {
+                s.chord
+                    .roman_numeral(self.context.key_root, self.context.mode)
+            })
             .collect()
     }
 }
 
 impl fmt::Display for ChordProgression {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "ChordProgression ({}:{:?}, {} steps):",
-            crate::harmony::midi_to_name(self.context.key_root + 12), // +12 to get a valid note name
+        writeln!(
+            f,
+            "ChordProgression ({}:{:?}, {} steps):",
+            crate::harmony::midi_to_name(self.context.key_root % 12 + 60).trim_end_matches('4'),
             self.context.mode,
             self.steps.len()
         )?;
@@ -222,7 +222,7 @@ mod tests {
             vec![1, 0, 0],   // dominant
             vec![-1, -1, 0], // resolution
         ];
-        let prog = ChordProgression::generate(c_major_ctx(), &vectors);
+        let prog = ChordProgression::generate(c_major_ctx(), &vectors).unwrap();
         assert_eq!(prog.len(), 4);
     }
 
@@ -234,7 +234,7 @@ mod tests {
             vec![1, 0, 0],
             vec![-1, -1, 0],
         ];
-        let prog = ChordProgression::generate(c_major_ctx(), &vectors);
+        let prog = ChordProgression::generate(c_major_ctx(), &vectors).unwrap();
         for step in &prog.steps {
             assert!(step.voice.in_range(), "Voice out of range: {}", step.voice);
         }
@@ -248,7 +248,7 @@ mod tests {
             vec![1, 0, 0],
             vec![-1, -1, 0],
         ];
-        let prog = ChordProgression::generate(c_major_ctx(), &vectors);
+        let prog = ChordProgression::generate(c_major_ctx(), &vectors).unwrap();
         for step in &prog.steps {
             assert!(step.voice.no_crossing(), "Voice crossing: {}", step.voice);
         }
@@ -256,11 +256,8 @@ mod tests {
 
     #[test]
     fn progression_validate_clean() {
-        let vectors: Vec<TernaryVector> = vec![
-            vec![-1, 0, 0],
-            vec![0, 0, 0],
-        ];
-        let prog = ChordProgression::generate(c_major_ctx(), &vectors);
+        let vectors: Vec<TernaryVector> = vec![vec![-1, 0, 0], vec![0, 0, 0]];
+        let prog = ChordProgression::generate(c_major_ctx(), &vectors).unwrap();
         let violations = prog.validate();
         // May have some violations but should be finite
         assert!(violations.len() < 10);
@@ -268,22 +265,15 @@ mod tests {
 
     #[test]
     fn total_cost_positive() {
-        let vectors: Vec<TernaryVector> = vec![
-            vec![-1, 0, 0],
-            vec![1, 0, 0],
-        ];
-        let prog = ChordProgression::generate(c_major_ctx(), &vectors);
+        let vectors: Vec<TernaryVector> = vec![vec![-1, 0, 0], vec![1, 0, 0]];
+        let prog = ChordProgression::generate(c_major_ctx(), &vectors).unwrap();
         assert!(prog.total_cost() >= 0.0);
     }
 
     #[test]
     fn roman_analysis() {
-        let vectors: Vec<TernaryVector> = vec![
-            vec![-1, -1, 0],
-            vec![1, 1, 0],
-            vec![-1, -1, -1],
-        ];
-        let prog = ChordProgression::generate(c_major_ctx(), &vectors);
+        let vectors: Vec<TernaryVector> = vec![vec![-1, -1, 0], vec![1, 1, 0], vec![-1, -1, -1]];
+        let prog = ChordProgression::generate(c_major_ctx(), &vectors).unwrap();
         let analysis = prog.roman_analysis();
         assert_eq!(analysis.len(), prog.len());
     }

@@ -1,29 +1,27 @@
 # fleet-midi-harmonizer
 
-**Conservation-governed MIDI harmonization. SATB voice leading meets ternary algebra.**
+**SATB voice leading meets ternary algebra.**
 
-Given a melody or chord, this crate generates four-part harmonizations (SATB) that respect counterpoint rules, minimize voice leading distance, and map balanced ternary vectors {-1, 0, +1} to harmonic decisions. The result: harmonizations that sound good because the math guarantees it.
+This crate turns balanced ternary vectors {-1, 0, +1} into four-part (SATB) chord progressions. It does not take a melody as input.
 
 ## The Key Insight
 
-Traditional harmony is taught as rules: "no parallel fifths," "resolve the leading tone," "avoid voice crossing." These aren't arbitrary — they're **conservation laws**. Parallel fifths violate conservation of voice-leading distance. Unresolved leading tones violate conservation of tension.
-
-This crate encodes those rules as a **cost function** that scores every possible chord voicing. The cost function balances:
+Traditional harmony is taught as rules: "no parallel fifths," "resolve the leading tone," "avoid voice crossing." This crate encodes some of them as a **cost function** that scores every allowed voicing. The cost balances:
 - **Voice leading distance** (smooth transitions between chords)
-- **Tension/release** (appropriate harmonic tension for the context)
-- **Ternary alignment** (how well the voicing matches a ternary input vector)
-- **Rule violations** (parallel fifths, octaves, voice crossing — heavily penalized)
+- **Tension** (a penalty for dissonant chords)
+- **Ternary alignment** (how well the chord matches the input vector)
+- **Rule violations** (heavily penalised)
 
-The optimal harmonization minimizes total cost. It's optimization over a musical constraint space.
+Each step takes the cheapest voicing.
 
 ## Architecture
 
-```
+```text
 fleet-midi-harmonizer
 ├── src/
 │   ├── harmony.rs      # Chord, ChordQuality, Mode, HarmonicContext
 │   ├── voice.rs        # SATB voicing, voice ranges, interval calculations
-│   ├── rules.rs        # CounterpointRules: parallel 5ths/8ves, crossing, spacing
+│   ├── rules.rs        # CounterpointRules: parallel 5ths/8ves, crossing, range
 │   ├── ternary.rs      # TernaryVector → chord candidate mapping
 │   ├── cost.rs         # CostFunction: weighted scoring of voicing candidates
 │   └── progression.rs  # ChordProgression: sequence of steps with cost tracking
@@ -34,7 +32,7 @@ fleet-midi-harmonizer
 
 ### Data Flow
 
-```
+```text
 Ternary Vector {-1, 0, +1}
         │
         ▼
@@ -55,117 +53,54 @@ Ternary Vector {-1, 0, +1}
 
 ```rust
 use fleet_midi_harmonizer::*;
-use fleet_midi_harmonizer::ternary::TernaryVector;
 
-// Set up harmonic context: C major
 let ctx = HarmonicContext::new(0, Mode::Major); // 0 = C
+let prog = ChordProgression::generate(ctx, &[vec![-1, 0], vec![0, 0], vec![1, 0], vec![-1, -1]])
+    .expect("every vector is non-empty and ternary");
 
-// Create a ternary input vector
-let ternary: TernaryVector = vec![1, 0, -1, 0]; // direction: up, neutral, down, neutral
-
-// Map ternary to chord candidates
-let mapper = TernaryToChord::new(ctx);
-let candidates = mapper.generate_candidates(&ternary);
-println!("{} chord candidates from ternary {:?}", candidates.len(), ternary);
-
-// Score each candidate with cost function
-let cost_fn = CostFunction::default();
-for chord in &candidates {
-    let cost = cost_fn.evaluate(chord, &ctx, &ternary);
-    println!("  {} → cost = {:.2}", chord, cost);
+println!("{:?}", prog.roman_analysis());
+println!("{prog}");
+for violation in prog.validate() {
+    println!("{violation}");
 }
 ```
 
-## Tutorial: Building a Chord Progression
+## Ternary-to-Harmony Mapping
+
+Only the sign of the vector's sum picks the chord family:
+
+| Sum | Candidates (major key) |
+|-----|------------------------|
+| positive | V, vii°, V7 |
+| negative | I, vi |
+| zero | IV, ii, iii |
 
 ```rust
 use fleet_midi_harmonizer::*;
-use fleet_midi_harmonizer::ternary::TernaryVector;
-use fleet_midi_harmonizer::progression::ChordProgression;
 
-fn main() {
-    let ctx = HarmonicContext::new(0, Mode::Major); // C major
-
-    // Build a progression step by step
-    let mut progression = ChordProgression::new(ctx.clone());
-
-    // I → IV → V → I with ternary inputs
-    let steps: Vec<(&str, TernaryVector)> = vec![
-        ("I",   vec![1, 0, 0, 0]),   // Tonic, moving up
-        ("IV",  vec![0, 1, 0, 0]),   // Subdominant, expanding
-        ("V",   vec![0, 0, -1, 0]),  // Dominant, tension
-        ("I",   vec![1, 0, 0, 1]),   // Tonic, resolving
-    ];
-
-    let mapper = TernaryToChord::new(ctx);
-    let cost_fn = CostFunction::default();
-    let rules = CounterpointRules::strict();
-
-    for (roman, ternary) in &steps {
-        let candidates = mapper.generate_candidates(ternary);
-        // Find the best voicing that doesn't violate rules
-        if let Some((best_chord, best_voice)) = rules.best_valid(
-            &candidates,
-            progression.last_voice(),
-        ) {
-            let cost = cost_fn.evaluate(&best_chord, &ctx, ternary);
-            progression.add_step(best_chord, best_voice, ternary.clone(), cost);
-            println!("{}: {} (cost: {:.2})", roman, best_chord, cost);
-        }
-    }
-
-    println!("\nTotal cost: {:.2}", progression.total_cost());
-    println!("Progression:\n{}", progression);
-}
-```
-
-## Tutorial: Ternary-to-Harmony Mapping
-
-The ternary vector maps to harmonic direction:
-- `+1` = move up (tension, departure)
-- `0` = stay (stable, rest)
-- `-1` = move down (resolution, return)
-
-```rust
-use fleet_midi_harmonizer::*;
-use fleet_midi_harmonizer::ternary::TernaryVector;
-
-fn main() {
-    let ctx = HarmonicContext::new(0, Mode::Major);
-    let mapper = TernaryToChord::new(ctx);
-
-    // Different ternary vectors produce different harmonic directions
-    let vectors: Vec<(&str, TernaryVector)> = vec![
-        ("Tension up",    vec![1, 1, 0, 0]),
-        ("Stable",        vec![0, 0, 0, 0]),
-        ("Resolution",    vec![-1, -1, 0, 0]),
-        ("Mixed",         vec![1, -1, 1, -1]),
-    ];
-
-    for (label, vec) in &vectors {
-        let candidates = mapper.generate_candidates(vec);
-        println!("{} {:?} → {} candidates", label, vec, candidates.len());
-    }
-}
+let mapper = TernaryToChord::new(HarmonicContext::new(0, Mode::Major));
+let candidates = mapper.chord_candidates(&vec![1, 1, 0, 0]);
+assert_eq!(candidates[0].roman_numeral(0, Mode::Major), "V");
 ```
 
 ## Counterpoint Rules
 
-The `CounterpointRules` module enforces classical four-part writing rules:
+Each voicing keeps every chord tone, stays in range, does not cross, and keeps
+upper neighbours within an octave. Among those, the cost function penalises each
+of the following equally (10.0 by default):
 
-| Rule | Violation | Penalty |
-|------|-----------|---------|
-| No parallel fifths | Two voices move in parallel P5 | 10.0 |
-| No parallel octaves | Two voices move in parallel P8 | 10.0 |
-| No voice crossing | Lower voice exceeds upper | 10.0 |
-| Voice range limits | Soprano > A5, Bass < C2 | 5.0 |
-| Maximum spacing | > P8 between adjacent voices | 3.0 |
+| Rule | What is checked |
+|------|-----------------|
+| Parallel fifths and octaves | both voices move the same way and keep the interval |
+| Leading tone | it moves down |
+| Tritone leap | a voice moves by six semitones |
 
-Rules can be strict (reject violations) or lenient (allow with penalty).
+These are penalties, not guarantees: `validate()` reports what remains. The
+choice is made one step at a time, not over the whole progression.
 
 ## Voice Ranges
 
-```
+```text
 Soprano: C4 (60) ──────── A5 (81)
 Alto:    G3 (55) ──────── D5 (74)
 Tenor:   C3 (48) ──────── A4 (69)
@@ -182,16 +117,22 @@ Bass:    C2 (36) ──────── C4 (60)
 - `TernaryVector` — `Vec<i8>` where values are {-1, 0, +1}
 
 ### Key Functions
-- `TernaryToChord::generate_candidates(&vec)` → chord options from ternary input
-- `CostFunction::evaluate(&chord, &ctx, &vec)` → weighted cost score
-- `CounterpointRules::check(&prev, &curr)` → list of violations
-- `ChordProgression::add_step(...)` → extend progression with optimal voicing
+- `TernaryToChord::chord_candidates(&vec)` → chord options from ternary input
+- `Chord::voicings()` → every allowed four-part voicing
+- `CostFunction::total_cost(..)` → weighted cost of one voicing
+- `CounterpointRules::check_all(&prev, &curr)` → list of violations
+- `ChordProgression::add_step(vec)` → extend with the cheapest voicing
+
+## Install
+
+```bash
+cargo add fleet-midi-harmonizer
+```
 
 ## Ecosystem Role
 
 In SuperInstance, `fleet-midi-harmonizer` is the bridge between:
 - **ternary agents** (which output {-1, 0, +1} decisions) and **musical output** (MIDI harmonization)
-- **conservation laws** (energy preservation) and **musical rules** (no parallel fifths)
 - **spreadsheet-engine** cells (which can contain ternary values) and **audible music**
 
 ## License

@@ -59,25 +59,51 @@ impl CounterpointRules {
     /// Rules for a given key.
     pub fn for_key(key_root: u8) -> Self {
         // Leading tone is the 7th degree (11 semitones above root)
-        Self::new(vec![(key_root + 11) % 12])
+        Self::new(vec![(key_root % 12 + 11) % 12])
     }
 
     /// Check for parallel fifths and octaves between two voicings.
     pub fn check_parallel_motion(&self, prev: &Voice, curr: &Voice) -> Vec<RuleViolation> {
         let mut violations = Vec::new();
         let pairs: [(&str, &str, u8, u8, u8, u8); 6] = [
-            ("soprano", "bass", prev.soprano, prev.bass, curr.soprano, curr.bass),
-            ("soprano", "tenor", prev.soprano, prev.tenor, curr.soprano, curr.tenor),
-            ("soprano", "alto", prev.soprano, prev.alto, curr.soprano, curr.alto),
-            ("alto", "tenor", prev.alto, prev.tenor, curr.alto, curr.tenor),
+            (
+                "soprano",
+                "bass",
+                prev.soprano,
+                prev.bass,
+                curr.soprano,
+                curr.bass,
+            ),
+            (
+                "soprano",
+                "tenor",
+                prev.soprano,
+                prev.tenor,
+                curr.soprano,
+                curr.tenor,
+            ),
+            (
+                "soprano",
+                "alto",
+                prev.soprano,
+                prev.alto,
+                curr.soprano,
+                curr.alto,
+            ),
+            (
+                "alto", "tenor", prev.alto, prev.tenor, curr.alto, curr.tenor,
+            ),
             ("alto", "bass", prev.alto, prev.bass, curr.alto, curr.bass),
-            ("tenor", "bass", prev.tenor, prev.bass, curr.tenor, curr.bass),
+            (
+                "tenor", "bass", prev.tenor, prev.bass, curr.tenor, curr.bass,
+            ),
         ];
         for (va, vb, p1, p2, c1, c2) in &pairs {
             let prev_int = (*p1 as i32 - *p2 as i32).unsigned_abs() % 12;
             let curr_int = (*c1 as i32 - *c2 as i32).unsigned_abs() % 12;
             // Both voices moved (not static)
-            let both_moved = (c1 != p1) && (c2 != p2);
+            // Parallel only when both voices move the same way.
+            let both_moved = c1 != p1 && c1.cmp(p1) == c2.cmp(p2);
             if both_moved && prev_int == 7 && curr_int == 7 {
                 violations.push(RuleViolation::ParallelFifths {
                     voice_a: va.to_string(),
@@ -228,7 +254,9 @@ mod tests {
         let prev = Voice::new(72, 60, 50, 41); // S-B = 72-41 = 31%12=7
         let curr = Voice::new(71, 60, 50, 40); // S-B = 71-40 = 31%12=7
         let v = rules.check_parallel_motion(&prev, &curr);
-        assert!(v.iter().any(|x| matches!(x, RuleViolation::ParallelFifths { .. })));
+        assert!(v
+            .iter()
+            .any(|x| matches!(x, RuleViolation::ParallelFifths { .. })));
     }
 
     #[test]
@@ -238,7 +266,9 @@ mod tests {
         let prev = Voice::new(72, 60, 50, 60); // S-B = 72-60=12%12=0
         let curr = Voice::new(71, 60, 50, 59); // S-B = 71-59=12%12=0
         let v = rules.check_parallel_motion(&prev, &curr);
-        assert!(v.iter().any(|x| matches!(x, RuleViolation::ParallelOctaves { .. })));
+        assert!(v
+            .iter()
+            .any(|x| matches!(x, RuleViolation::ParallelOctaves { .. })));
     }
 
     #[test]
@@ -256,7 +286,9 @@ mod tests {
         let voice = Voice::new(60, 70, 55, 48);
         let v = rules.check_crossing(&voice);
         assert!(!v.is_empty());
-        assert!(v.iter().any(|x| matches!(x, RuleViolation::VoiceCrossing { .. })));
+        assert!(v
+            .iter()
+            .any(|x| matches!(x, RuleViolation::VoiceCrossing { .. })));
     }
 
     #[test]
@@ -282,7 +314,9 @@ mod tests {
         let prev = Voice::new(71, 64, 55, 48);
         let curr = Voice::new(69, 64, 55, 48);
         let v = rules.check_leading_tone(&prev, &curr);
-        assert!(v.iter().any(|x| matches!(x, RuleViolation::LeadingToneDown { .. })));
+        assert!(v
+            .iter()
+            .any(|x| matches!(x, RuleViolation::LeadingToneDown { .. })));
     }
 
     #[test]
@@ -292,7 +326,9 @@ mod tests {
         let prev = Voice::new(65, 64, 55, 48);
         let curr = Voice::new(71, 64, 55, 48);
         let v = rules.check_augmented_intervals(&prev, &curr);
-        assert!(v.iter().any(|x| matches!(x, RuleViolation::AugmentedInterval { .. })));
+        assert!(v
+            .iter()
+            .any(|x| matches!(x, RuleViolation::AugmentedInterval { .. })));
     }
 
     #[test]

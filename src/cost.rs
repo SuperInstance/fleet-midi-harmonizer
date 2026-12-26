@@ -99,6 +99,7 @@ impl CostFunction {
                 );
                 (i, cost)
             })
+            .filter(|(_, cost)| cost.is_finite())
             .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
     }
 }

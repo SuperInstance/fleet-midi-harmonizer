@@ -1,3 +1,5 @@
+//! Four-part (SATB) chord progressions from balanced ternary vectors.
+
 pub mod cost;
 pub mod harmony;
 pub mod progression;
@@ -11,3 +13,7 @@ pub use progression::ChordProgression;
 pub use rules::CounterpointRules;
 pub use ternary::TernaryToChord;
 pub use voice::Voice;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

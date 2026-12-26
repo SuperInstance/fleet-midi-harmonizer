@@ -59,7 +59,7 @@ impl CounterpointRules {
     /// Rules for a given key.
     pub fn for_key(key_root: u8) -> Self {
         // Leading tone is the 7th degree (11 semitones above root)
-        Self::new(vec![(key_root + 11) % 12])
+        Self::new(vec![(key_root % 12 + 11) % 12])
     }
 
     /// Check for parallel fifths and octaves between two voicings.
@@ -102,7 +102,8 @@ impl CounterpointRules {
             let prev_int = (*p1 as i32 - *p2 as i32).unsigned_abs() % 12;
             let curr_int = (*c1 as i32 - *c2 as i32).unsigned_abs() % 12;
             // Both voices moved (not static)
-            let both_moved = (c1 != p1) && (c2 != p2);
+            // Parallel only when both voices move the same way.
+            let both_moved = c1 != p1 && c1.cmp(p1) == c2.cmp(p2);
             if both_moved && prev_int == 7 && curr_int == 7 {
                 violations.push(RuleViolation::ParallelFifths {
                     voice_a: va.to_string(),

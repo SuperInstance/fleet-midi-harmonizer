@@ -1,7 +1,7 @@
 //! Tutorial: Building harmonizations from ternary agent decisions
 
-use fleet_midi_harmonizer::*;
 use fleet_midi_harmonizer::ternary::TernaryVector;
+use fleet_midi_harmonizer::*;
 
 fn main() {
     println!("=== Fleet MIDI Harmonizer Tutorial ===\n");
@@ -19,7 +19,12 @@ fn main() {
 
     for (quality, name) in &qualities {
         let chord = Chord::new(0, *quality);
-        println!("C{}: intervals {:?}, pitch classes {:?}", name, quality.intervals(), chord.pitch_classes());
+        println!(
+            "C{}: intervals {:?}, pitch classes {:?}",
+            name,
+            quality.intervals(),
+            chord.pitch_classes()
+        );
     }
     println!();
 
@@ -29,11 +34,11 @@ fn main() {
     let mapper = TernaryToChord::new(ctx);
 
     let patterns: Vec<(&str, TernaryVector)> = vec![
-        ("Ascending",    vec![1, 1, 1, 1]),
-        ("Stable",       vec![0, 0, 0, 0]),
-        ("Descending",   vec![-1, -1, -1, -1]),
-        ("Mixed",        vec![1, 0, -1, 0]),
-        ("Push-pull",    vec![1, -1, 1, -1]),
+        ("Ascending", vec![1, 1, 1, 1]),
+        ("Stable", vec![0, 0, 0, 0]),
+        ("Descending", vec![-1, -1, -1, -1]),
+        ("Mixed", vec![1, 0, -1, 0]),
+        ("Push-pull", vec![1, -1, 1, -1]),
     ];
 
     for (label, vec) in &patterns {
@@ -63,16 +68,22 @@ fn main() {
     let start_voice = Voice::new(72, 64, 60, 48); // C major
 
     let ternary_steps: Vec<TernaryVector> = vec![
-        vec![0, 0, 0, 0],   // stay on tonic
-        vec![1, 0, -1, 0],  // move toward dominant
-        vec![-1, 0, 1, 0],  // resolve back
+        vec![0, 0, 0, 0],  // stay on tonic
+        vec![1, 0, -1, 0], // move toward dominant
+        vec![-1, 0, 1, 0], // resolve back
     ];
 
     let mut prev_voice = Some(start_voice);
     for (i, tv) in ternary_steps.iter().enumerate() {
         match mapper2.map_to_voice(tv, prev_voice.as_ref()) {
             Some((chord, voice)) => {
-                println!("Step {}: {:?} → {} voice={:?}", i + 1, tv, chord, voice.to_array_satb());
+                println!(
+                    "Step {}: {:?} → {} voice={:?}",
+                    i + 1,
+                    tv,
+                    chord,
+                    voice.to_array_satb()
+                );
                 prev_voice = Some(voice);
             }
             None => println!("Step {}: {:?} → no valid mapping", i + 1, tv),

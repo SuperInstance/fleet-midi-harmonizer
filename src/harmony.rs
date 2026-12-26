@@ -110,7 +110,9 @@ impl Chord {
 
     /// MIDI pitch classes in this chord (0–11), accounting for inversion.
     pub fn pitch_classes(&self) -> Vec<u8> {
-        let mut pcs: Vec<u8> = self.quality.intervals()
+        let mut pcs: Vec<u8> = self
+            .quality
+            .intervals()
             .iter()
             .map(|&i| (self.root + i) % 12)
             .collect();
@@ -166,13 +168,12 @@ impl Chord {
             Some(6) => "VII",
             _ => return format!("N/C({})", self.root),
         };
-        let quality_str = if self.quality == ChordQuality::Minor
-            || self.quality == ChordQuality::Minor7
-        {
-            num.to_lowercase()
-        } else {
-            num.to_string()
-        };
+        let quality_str =
+            if self.quality == ChordQuality::Minor || self.quality == ChordQuality::Minor7 {
+                num.to_lowercase()
+            } else {
+                num.to_string()
+            };
         format!("{}{}", quality_str, self.quality)
     }
 }
@@ -253,9 +254,9 @@ impl HarmonicContext {
 
     /// Is the given chord diatonic to this key?
     pub fn is_diatonic(&self, chord: &Chord) -> bool {
-        self.diatonic_triads().iter().any(|c| {
-            c.root == chord.root && c.quality == chord.quality
-        })
+        self.diatonic_triads()
+            .iter()
+            .any(|c| c.root == chord.root && c.quality == chord.quality)
     }
 
     /// Tension cost: dissonant chords in a low-tension context cost more.

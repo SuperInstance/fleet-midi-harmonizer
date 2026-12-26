@@ -116,7 +116,11 @@ impl TernaryToChord {
     }
 
     /// Map a ternary vector to a voiced chord (bass note, voicing) given previous voice state.
-    pub fn map_to_voice(&self, vec: &TernaryVector, prev_voice: Option<&Voice>) -> Option<(Chord, Voice)> {
+    pub fn map_to_voice(
+        &self,
+        vec: &TernaryVector,
+        prev_voice: Option<&Voice>,
+    ) -> Option<(Chord, Voice)> {
         let candidates = self.chord_candidates(vec);
         if candidates.is_empty() {
             return None;

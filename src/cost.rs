@@ -191,8 +191,16 @@ mod tests {
         let rules = default_rules();
         let prev = Voice::new(72, 64, 55, 48);
         let candidates = vec![
-            (Chord::new(0, ChordQuality::Major), Voice::new(72, 64, 55, 48), 0.9),
-            (Chord::new(7, ChordQuality::Major), Voice::new(79, 67, 55, 43), 0.5),
+            (
+                Chord::new(0, ChordQuality::Major),
+                Voice::new(72, 64, 55, 48),
+                0.9,
+            ),
+            (
+                Chord::new(7, ChordQuality::Major),
+                Voice::new(79, 67, 55, 43),
+                0.5,
+            ),
         ];
         let best = cf.pick_best(&candidates, &prev, &ctx, &vec![-1], &rules);
         assert!(best.is_some());

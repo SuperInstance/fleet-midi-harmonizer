@@ -3,9 +3,9 @@ use std::fmt;
 
 /// Standard voice ranges (MIDI note numbers).
 pub const SOPRANO_RANGE: (u8, u8) = (60, 81); // C4–A5
-pub const ALTO_RANGE: (u8, u8) = (55, 74);    // G3–D5
-pub const TENOR_RANGE: (u8, u8) = (48, 69);   // C3–A4
-pub const BASS_RANGE: (u8, u8) = (36, 60);    // C2–C4
+pub const ALTO_RANGE: (u8, u8) = (55, 74); // G3–D5
+pub const TENOR_RANGE: (u8, u8) = (48, 69); // C3–A4
+pub const BASS_RANGE: (u8, u8) = (36, 60); // C2–C4
 
 /// Four-part voice assignment with MIDI note numbers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,7 +18,12 @@ pub struct Voice {
 
 impl Voice {
     pub fn new(soprano: u8, alto: u8, tenor: u8, bass: u8) -> Self {
-        Self { soprano, alto, tenor, bass }
+        Self {
+            soprano,
+            alto,
+            tenor,
+            bass,
+        }
     }
 
     /// All four parts as an array [bass, tenor, alto, soprano] (low to high).

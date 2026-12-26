@@ -171,14 +171,19 @@ impl ChordProgression {
     pub fn roman_analysis(&self) -> Vec<String> {
         self.steps
             .iter()
-            .map(|s| s.chord.roman_numeral(self.context.key_root, self.context.mode))
+            .map(|s| {
+                s.chord
+                    .roman_numeral(self.context.key_root, self.context.mode)
+            })
             .collect()
     }
 }
 
 impl fmt::Display for ChordProgression {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "ChordProgression ({}:{:?}, {} steps):",
+        writeln!(
+            f,
+            "ChordProgression ({}:{:?}, {} steps):",
             crate::harmony::midi_to_name(self.context.key_root + 12), // +12 to get a valid note name
             self.context.mode,
             self.steps.len()
@@ -256,10 +261,7 @@ mod tests {
 
     #[test]
     fn progression_validate_clean() {
-        let vectors: Vec<TernaryVector> = vec![
-            vec![-1, 0, 0],
-            vec![0, 0, 0],
-        ];
+        let vectors: Vec<TernaryVector> = vec![vec![-1, 0, 0], vec![0, 0, 0]];
         let prog = ChordProgression::generate(c_major_ctx(), &vectors);
         let violations = prog.validate();
         // May have some violations but should be finite
@@ -268,21 +270,14 @@ mod tests {
 
     #[test]
     fn total_cost_positive() {
-        let vectors: Vec<TernaryVector> = vec![
-            vec![-1, 0, 0],
-            vec![1, 0, 0],
-        ];
+        let vectors: Vec<TernaryVector> = vec![vec![-1, 0, 0], vec![1, 0, 0]];
         let prog = ChordProgression::generate(c_major_ctx(), &vectors);
         assert!(prog.total_cost() >= 0.0);
     }
 
     #[test]
     fn roman_analysis() {
-        let vectors: Vec<TernaryVector> = vec![
-            vec![-1, -1, 0],
-            vec![1, 1, 0],
-            vec![-1, -1, -1],
-        ];
+        let vectors: Vec<TernaryVector> = vec![vec![-1, -1, 0], vec![1, 1, 0], vec![-1, -1, -1]];
         let prog = ChordProgression::generate(c_major_ctx(), &vectors);
         let analysis = prog.roman_analysis();
         assert_eq!(analysis.len(), prog.len());
